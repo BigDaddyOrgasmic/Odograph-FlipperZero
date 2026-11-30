@@ -461,6 +461,69 @@ static void build_ford_burst(ChipBuf* c, uint8_t repeats) {
 
 /* Perfect timing, then increasingly ragged timing. A tyre sensor's crystal is
  * cheap and it is spinning at 100 km/h; the decoder has to cope. */
+/* Two families in one buffer: the preamble matcher has to find both. */
+static void test_two_families_in_one_buffer(void) {
+    static const uint8_t ford[8] = {0x45, 0xbb, 0x32, 0x0f, 0x6a, 0xd4, 0x46, 0xc5};
+    static const uint8_t toyota[9] = {0xfb, 0x0a, 0x43, 0xe7, 0xd7, 0xa2, 0x80, 0x50, 0x54};
+
+    ChipBuf c;
+    cb_reset(&c);
+    cb_vdo_preamble(&c, false);
+    cb_manchester_bytes(&c, ford, 8, false);
+    cb_push(&c, 1);
+    cb_push(&c, 1);
+    cb_push(&c, 0);
+    cb_push(&c, 0);
+    cb_toyota_sync(&c);
+    cb_diff_manchester_bytes(&c, toyota, 9);
+
+    Collector got;
+    run(&c, OD_CHIP_US_FSK, &got);
+
+    bool saw_ford = false, saw_toyota = false;
+    for(uint8_t i = 0; i < got.count; i++) {
+        if(got.readings[i].proto == OdProtoFord) saw_ford = true;
+        if(got.readings[i].proto == OdProtoToyota) saw_toyota = true;
+    }
+    CHECK(saw_ford, "ford preamble was missed");
+    CHECK(saw_toyota, "toyota sync was missed");
+}
+
+/*
+ * A full buffer holds two packets with a long quiet stretch between them. Only
+ * the tail can still be a live burst, so the scan is windowed and the stale
+ * head must not be reported a second time.
+ */
+static void test_scan_window_skips_the_stale_head(void) {
+    static const uint8_t old_pkt[8] = {0x45, 0xbb, 0x32, 0x0f, 0x6a, 0xd4, 0x46, 0xc5};
+    /* the same packet with its id and its sum-byte nudged by one, so both
+     * halves decode and only the id tells them apart */
+    static const uint8_t new_pkt[8] = {0x46, 0xbb, 0x32, 0x0f, 0x6a, 0xd4, 0x46, 0xc6};
+
+    ChipBuf c;
+    cb_reset(&c);
+    cb_vdo_preamble(&c, false);
+    cb_manchester_bytes(&c, old_pkt, 8, false);
+
+    while(c.count < OD_MAX_CHIPS - 168) cb_push(&c, c.count & 1);
+
+    cb_vdo_preamble(&c, false);
+    cb_manchester_bytes(&c, new_pkt, 8, false);
+
+    Collector got;
+    uint8_t found = run(&c, OD_CHIP_US_FSK, &got);
+    CHECK(found == 1, "expected only the tail packet, got %u", found);
+    if(found == 1) {
+        CHECK(got.readings[0].id == 0x46bb320fu, "wrong packet: %08lx", (unsigned long)got.readings[0].id);
+    }
+}
+
+/* The scan window has to be longer than the buffer carry plus one packet, or a
+ * packet straddling a buffer turnover loses its preamble. */
+static void test_scan_window_covers_a_carried_packet(void) {
+    CHECK(OD_SCAN_CHIPS >= OD_CARRY_CHIPS + 224u, "scan window %u, carry %u", OD_SCAN_CHIPS, OD_CARRY_CHIPS);
+}
+
 static void test_demod_tolerates_jitter(void) {
     const int jitters[] = {0, 5, 10, 15, 20};
 
@@ -585,6 +648,9 @@ int main(void) {
         {"repeats in one burst", test_repeats_in_one_burst},
         {"unknown fingerprint stable", test_unknown_fingerprint_is_stable},
         {"short buffer", test_short_buffer},
+        {"two families in one buffer", test_two_families_in_one_buffer},
+        {"scan window skips the stale head", test_scan_window_skips_the_stale_head},
+        {"scan window covers a carried packet", test_scan_window_covers_a_carried_packet},
         {"demod tolerates jitter", test_demod_tolerates_jitter},
         {"demod survives buffer turnover", test_demod_survives_buffer_turnover},
         {"demod drops glitches", test_demod_drops_glitches},

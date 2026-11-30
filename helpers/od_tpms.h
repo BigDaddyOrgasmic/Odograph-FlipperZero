@@ -32,6 +32,15 @@ extern "C" {
  * comfortably more than the ~10 ms a single TPMS packet occupies. */
 #define OD_MAX_CHIPS 1024
 
+/**
+ * How much of the tail of a full buffer a scan looks at.
+ *
+ * Only the tail can still be a live burst. The window has to stay longer than
+ * the buffer carry (256 chips) plus the longest packet (224), or a packet that
+ * straddles a buffer turnover loses the preamble that would have matched it.
+ */
+#define OD_SCAN_CHIPS 512
+
 typedef enum {
     OdProtoUnknown = 0, /* clean Manchester burst, no protocol claimed it */
     OdProtoFord,

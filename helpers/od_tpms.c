@@ -277,30 +277,6 @@ static bool parse_schrader(const uint8_t* b, OdTpmsReading* r) {
  * Scanners
  * --------------------------------------------------------------------- */
 
-/**
- * Slide a k-chip pattern over the chip buffer.
- * @return index of the chip *after* each match, via @p on_match
- */
-typedef void (*OdSyncHit)(uint16_t after, void* ctx);
-
-static void find_sync(
-    const uint8_t* chips,
-    uint16_t chip_count,
-    uint32_t pattern,
-    uint8_t pattern_len,
-    OdSyncHit on_match,
-    void* ctx) {
-    if(chip_count < pattern_len) return;
-    uint32_t mask = (pattern_len >= 32) ? 0xFFFFFFFFu : ((1u << pattern_len) - 1u);
-    uint32_t sr = 0;
-    for(uint16_t i = 0; i < chip_count; i++) {
-        sr = (sr << 1) | (od_chip_at(chips, i) ? 1u : 0u);
-        if(i + 1 >= pattern_len && (sr & mask) == pattern) {
-            on_match((uint16_t)(i + 1), ctx);
-        }
-    }
-}
-
 typedef struct {
     const uint8_t* chips;
     uint16_t chip_count;
@@ -382,6 +358,7 @@ static void toyota_on_sync(uint16_t after, void* ctx) {
 static uint8_t scan_schrader(
     const uint8_t* chips,
     uint16_t chip_count,
+    uint16_t from,
     OdTpmsFoundCb callback,
     void* context) {
     uint8_t found = 0;
@@ -389,7 +366,8 @@ static uint8_t scan_schrader(
 
     for(uint8_t phase = 0; phase < 2; phase++) {
         for(uint8_t pol = 0; pol < 2; pol++) {
-            uint16_t bits = mc_decode(chips, chip_count, phase, pol != 0, bitbuf, 176);
+            uint16_t bits =
+                mc_decode(chips, chip_count, (uint16_t)(from + phase), pol != 0, bitbuf, 176);
             if(bits < 64) continue;
 
             uint16_t last = (uint16_t)(bits - 64);
@@ -411,6 +389,31 @@ static uint8_t scan_schrader(
     return found;
 }
 
+/**
+ * Slide a k-chip pattern over the chip buffer, starting at @p from.
+ * @return index of the chip *after* each match, via @p on_match
+ */
+typedef void (*OdSyncHit)(uint16_t after, void* ctx);
+
+static void find_sync(
+    const uint8_t* chips,
+    uint16_t chip_count,
+    uint16_t from,
+    uint32_t pattern,
+    uint8_t pattern_len,
+    OdSyncHit on_match,
+    void* ctx) {
+    if(chip_count < pattern_len) return;
+    uint32_t mask = (pattern_len >= 32) ? 0xFFFFFFFFu : ((1u << pattern_len) - 1u);
+    uint32_t sr = 0;
+    for(uint16_t i = from; i < chip_count; i++) {
+        sr = (sr << 1) | (od_chip_at(chips, i) ? 1u : 0u);
+        if(i + 1 >= pattern_len && (sr & mask) == pattern) {
+            on_match((uint16_t)(i + 1), ctx);
+        }
+    }
+}
+
 /* FNV-1a, the same hash Odograph uses everywhere it needs a stable handle. */
 static uint32_t fnv1a(const uint8_t* data, uint8_t len) {
     uint32_t h = 2166136261u;
@@ -429,11 +432,19 @@ uint8_t od_tpms_scan(
     void* context) {
     if(!chips || chip_count < 64) return 0;
 
+    /*
+     * Only the tail of a full buffer can still be a live burst, and a packet
+     * is at most 224 chips with its preamble. Scan the window instead of the
+     * whole buffer; see OD_SCAN_CHIPS for why it is as long as it is.
+     */
+    uint16_t from = 0;
+    if(chip_count > OD_SCAN_CHIPS) from = (uint16_t)(chip_count - OD_SCAN_CHIPS);
+
     /* Schrader's ASK sensors run at less than half the FSK chip rate, so the
      * sampling period the burst was captured at already tells us which family
      * could possibly be in it. */
     if(chip_us > 80) {
-        return scan_schrader(chips, chip_count, callback, context);
+        return scan_schrader(chips, chip_count, from, callback, context);
     }
 
     OdScanCtx s = {
@@ -449,13 +460,13 @@ uint8_t od_tpms_scan(
 
     /* `55 55 55 56` as we hear it, and the same preamble heard upside down. */
     s.emit_second = false;
-    find_sync(chips, chip_count, 0x5556u, 16, vdo_on_sync, &s);
+    find_sync(chips, chip_count, from, 0x5556u, 16, vdo_on_sync, &s);
     s.emit_second = true;
-    find_sync(chips, chip_count, 0xAAA9u, 16, vdo_on_sync, &s);
+    find_sync(chips, chip_count, from, 0xAAA9u, 16, vdo_on_sync, &s);
 
     /* Toyota's 12-chip sync, both polarities. */
-    find_sync(chips, chip_count, 0xA9Eu, 12, toyota_on_sync, &s);
-    find_sync(chips, chip_count, 0x561u, 12, toyota_on_sync, &s);
+    find_sync(chips, chip_count, from, 0xA9Eu, 12, toyota_on_sync, &s);
+    find_sync(chips, chip_count, from, 0x561u, 12, toyota_on_sync, &s);
 
     /*
      * Nothing claimed it, but the burst was still a long clean Manchester run
