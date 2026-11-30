@@ -7,6 +7,7 @@ build/
 # host test binaries
 test/host_tpms_test
 test/host_expose_test
+test/host_store_test
 test/*.dSYM/
 
 # editor / OS

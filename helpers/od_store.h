@@ -1,78 +1,18 @@
 /**
- * Odograph - the sensor table.
- *
- * Every decoded packet lands here and is folded into a per-serial record. The
- * table is what makes the point: a tyre sensor is not an event, it is an
- * identity that keeps coming back, and this is where "keeps coming back" is
- * actually measured.
+ * Odograph - the sensor table, with the lock and the SD card around it.
  *
  * Written from the radio worker thread, read from the GUI thread, so every
- * entry point takes the lock.
+ * entry point here takes the lock. The table itself is od_store_core.h.
  */
 #pragma once
 
-#include "od_tpms.h"
+#include "od_store_core.h"
 
 #include <furi.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/** Distinct serials we track in one session. Four wheels a car, so this is
- * six vehicles' worth - more than a car park's worth of drive-bys. */
-#define OD_MAX_SENSORS 24
-
-/** Vehicles saved to the SD card and recognised across reboots. */
-#define OD_GARAGE_MAX 8
-
-/**
- * A silence longer than this makes the next sighting a separate visit. Coming
- * back after a real gap is the difference between "I heard a car" and "I can
- * follow this car", so it gets counted on its own.
- */
-#define OD_RETURN_GAP_MS (3u * 60u * 1000u)
-
-/** Sightings kept per sensor for the timeline strip. */
-#define OD_TRACK_POINTS 32
-
-typedef struct {
-    uint32_t id;
-    OdProto proto;
-    uint8_t id_bits;
-
-    int16_t pressure_dkpa;
-    bool pressure_valid;
-    int16_t temp_c;
-    bool temp_valid;
-    bool moving;
-    bool moving_valid;
-
-    uint16_t hits; /* packets that passed an integrity check   */
-    uint8_t returns; /* separate visits after OD_RETURN_GAP_MS   */
-    uint32_t first_tick; /* first heard this session                 */
-    uint32_t last_tick;
-
-    int8_t rssi; /* most recent                              */
-    int8_t rssi_best;
-    uint32_t frequency;
-
-    bool known; /* saved in the garage                      */
-    uint32_t known_since; /* unix timestamp of the first ever sighting */
-
-    /* one sample per sighting, most recent last, for the timeline */
-    uint8_t track[OD_TRACK_POINTS];
-    uint8_t track_count;
-
-    uint8_t raw[10];
-    uint8_t raw_len;
-} OdSensor;
-
-typedef enum {
-    OdStoreIgnored = 0, /* table full                                    */
-    OdStoreUpdated, /* known serial, folded in                       */
-    OdStoreConfirmed, /* just crossed the confirmation threshold       */
-} OdStoreResult;
 
 typedef struct OdStore OdStore;
 
@@ -115,14 +55,6 @@ bool od_store_get(OdStore* store, uint8_t index, OdSensor* out);
  * later run - which is how Odograph can tell you, days later, that your car
  * just announced itself again.
  */
-
-typedef struct {
-    uint32_t id;
-    OdProto proto;
-    uint32_t first_seen; /* unix timestamp */
-    uint32_t last_seen;
-    char label[14];
-} OdGarageEntry;
 
 /** Load the garage from the SD card. Call once at start-up. */
 void od_store_garage_load(OdStore* store);

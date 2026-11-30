@@ -4,7 +4,7 @@
 CC      ?= cc
 CFLAGS  ?= -std=c11 -Wall -Wextra -Werror -O2 -g
 
-BINS = host_tpms_test host_expose_test
+BINS = host_tpms_test host_expose_test host_store_test
 
 .PHONY: all run clean
 all: run
@@ -16,10 +16,16 @@ host_tpms_test: host_tpms_test.c ../helpers/od_tpms.c ../helpers/od_tpms.h \
 host_expose_test: host_expose_test.c ../helpers/od_expose.c ../helpers/od_expose.h
 	$(CC) $(CFLAGS) -o $@ host_expose_test.c ../helpers/od_expose.c
 
+host_store_test: host_store_test.c ../helpers/od_store_core.c ../helpers/od_store_core.h \
+                 ../helpers/od_tpms.c
+	$(CC) $(CFLAGS) -o $@ host_store_test.c ../helpers/od_store_core.c ../helpers/od_tpms.c
+
 run: $(BINS)
 	@./host_tpms_test
 	@echo
 	@./host_expose_test
+	@echo
+	@./host_store_test
 
 clean:
 	rm -rf $(BINS) *.dSYM
