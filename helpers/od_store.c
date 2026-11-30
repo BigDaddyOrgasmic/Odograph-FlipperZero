@@ -102,8 +102,13 @@ bool od_store_get(OdStore* store, uint8_t index, OdSensor* out) {
 
 /* ------------------------------------------------------------- garage --- */
 
-/* Caller holds the lock. */
-static void garage_save_locked(OdStore* store) {
+/*
+ * The write happens with the lock released: on a slow or busy card a save can
+ * take tens of milliseconds, and holding the table lock across it stalls the
+ * radio thread, whose edge buffer is only ~26 ms deep. The caller hands over a
+ * private copy instead.
+ */
+static void garage_write(const OdGarageEntry* garage, uint8_t count) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     FlipperFormat* ff = flipper_format_file_alloc(storage);
 
@@ -113,22 +118,22 @@ static void garage_save_locked(OdStore* store) {
         flipper_format_write_comment_cstr(
             ff, "Tyre sensor serials Odograph should recognise on sight.");
 
-        uint32_t count = store->core.garage_count;
-        if(!flipper_format_write_uint32(ff, "Count", &count, 1)) break;
+        uint32_t n = count;
+        if(!flipper_format_write_uint32(ff, "Count", &n, 1)) break;
 
-        for(uint8_t i = 0; i < store->core.garage_count; i++) {
+        for(uint8_t i = 0; i < count; i++) {
             char key[16];
             uint32_t v[4] = {
-                store->core.garage[i].id,
-                (uint32_t)store->core.garage[i].proto,
-                store->core.garage[i].first_seen,
-                store->core.garage[i].last_seen,
+                garage[i].id,
+                (uint32_t)garage[i].proto,
+                garage[i].first_seen,
+                garage[i].last_seen,
             };
             snprintf(key, sizeof(key), "S%u", i);
             if(!flipper_format_write_uint32(ff, key, v, 4)) break;
 
             snprintf(key, sizeof(key), "L%u", i);
-            flipper_format_write_string_cstr(ff, key, store->core.garage[i].label);
+            flipper_format_write_string_cstr(ff, key, garage[i].label);
         }
     } while(false);
 
@@ -211,16 +216,26 @@ bool od_store_garage_get(OdStore* store, uint8_t index, OdGarageEntry* out) {
 }
 
 bool od_store_garage_toggle(OdStore* store, uint32_t id, OdProto proto, const char* label) {
+    OdGarageEntry snapshot[OD_GARAGE_MAX];
+
     furi_mutex_acquire(store->mutex, FuriWaitForever);
-    bool remembered = od_store_core_garage_toggle(&store->core, id, proto, label, now_timestamp());
-    garage_save_locked(store);
+    bool remembered =
+        od_store_core_garage_toggle(&store->core, id, proto, label, now_timestamp());
+    uint8_t count = store->core.garage_count;
+    memcpy(snapshot, store->core.garage, sizeof(snapshot));
     furi_mutex_release(store->mutex);
+
+    garage_write(snapshot, count);
     return remembered;
 }
 
 void od_store_garage_clear(OdStore* store) {
+    OdGarageEntry snapshot[OD_GARAGE_MAX];
+
     furi_mutex_acquire(store->mutex, FuriWaitForever);
     od_store_core_garage_clear(&store->core);
-    garage_save_locked(store);
+    memcpy(snapshot, store->core.garage, sizeof(snapshot));
     furi_mutex_release(store->mutex);
+
+    garage_write(snapshot, 0);
 }
