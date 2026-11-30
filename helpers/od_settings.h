@@ -36,7 +36,6 @@ typedef struct {
     uint8_t confirm; /* OdConfirm                      */
     bool sound;
     bool led;
-    bool logging; /* append sightings to the SD log */
 } OdSettings;
 
 void od_settings_default(OdSettings* s);

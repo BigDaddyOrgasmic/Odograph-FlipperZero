@@ -22,7 +22,6 @@ void od_settings_default(OdSettings* s) {
     s->confirm = OdConfirmTwo;
     s->sound = true;
     s->led = true;
-    s->logging = false;
 }
 
 uint8_t od_settings_min_hits(const OdSettings* s) {
@@ -79,7 +78,6 @@ bool od_settings_load(OdSettings* s) {
         read_bool(ff, "TempF", &s->temp_f);
         read_bool(ff, "Sound", &s->sound);
         read_bool(ff, "Led", &s->led);
-        read_bool(ff, "Logging", &s->logging);
         found = true;
     } while(false);
 
@@ -116,8 +114,6 @@ bool od_settings_save(const OdSettings* s) {
         if(!flipper_format_write_uint32(ff, "Sound", &v, 1)) break;
         v = s->led ? 1 : 0;
         if(!flipper_format_write_uint32(ff, "Led", &v, 1)) break;
-        v = s->logging ? 1 : 0;
-        if(!flipper_format_write_uint32(ff, "Logging", &v, 1)) break;
         ok = true;
     } while(false);
 
