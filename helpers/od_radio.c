@@ -17,6 +17,10 @@
 #define OD_STREAM_ENTRIES 512
 #define OD_WORKER_STACK   2048
 
+/** How long start() waits for the worker to reach the radio or give up. A
+ * CC1101 calibration is milliseconds; this only has to outlast that. */
+#define OD_READY_WAIT_MS 500
+
 /** How often the worker samples RSSI, in ms. */
 #define OD_RSSI_PERIOD_MS 100
 
@@ -96,6 +100,12 @@ struct OdRadio {
 
     FuriThread* thread;
     FuriStreamBuffer* stream;
+
+    /** Released once the worker is listening, or has failed to. */
+    FuriSemaphore* ready;
+    /** Set when the radio could not be brought up at all. */
+    volatile bool error;
+
     volatile bool running;
 
     /* requested by the GUI thread, adopted by the worker */
@@ -184,7 +194,9 @@ static int32_t od_radio_worker(void* context) {
     if(!radio->device) {
         FURI_LOG_E(TAG, "no internal CC1101");
         subghz_devices_deinit();
+        radio->error = true;
         radio->running = false;
+        furi_semaphore_release(radio->ready);
         return 0;
     }
 
@@ -200,6 +212,7 @@ static int32_t od_radio_worker(void* context) {
     }
     radio_tune(radio, band, profile);
     subghz_devices_start_async_rx(radio->device, od_radio_capture, radio);
+    furi_semaphore_release(radio->ready);
 
     uint32_t next_rssi = furi_get_tick();
     radio->hop_at = furi_get_tick() + furi_ms_to_ticks(OD_HOP_DWELL_MS);
@@ -288,6 +301,7 @@ OdRadio* od_radio_alloc(ViewDispatcher* view_dispatcher, uint32_t confirm_event,
 
     radio->stream = furi_stream_buffer_alloc(
         sizeof(LevelDuration) * OD_STREAM_ENTRIES, sizeof(LevelDuration));
+    radio->ready = furi_semaphore_alloc(1, 0);
     od_demod_init(&radio->demod, OD_CHIP_US_FSK, od_radio_on_packet, radio);
 
     return radio;
@@ -297,6 +311,7 @@ void od_radio_free(OdRadio* radio) {
     furi_assert(radio);
     od_radio_stop(radio);
     furi_stream_buffer_free(radio->stream);
+    furi_semaphore_free(radio->ready);
     free(radio);
 }
 
@@ -309,18 +324,37 @@ void od_radio_configure(OdRadio* radio, uint8_t band_index, uint8_t profile, uin
     radio->min_hits = min_hits ? min_hits : 1;
 }
 
-void od_radio_start(OdRadio* radio) {
+bool od_radio_start(OdRadio* radio) {
     furi_assert(radio);
-    if(radio->running) return;
+    if(radio->running) return true;
+
+    /* A worker that failed has already exited; its handle still has to go. */
+    if(radio->thread) {
+        furi_thread_join(radio->thread);
+        furi_thread_free(radio->thread);
+        radio->thread = NULL;
+    }
 
     od_demod_reset_stats(&radio->demod);
     radio->edges = 0;
     radio->bursts = 0;
     furi_stream_buffer_reset(radio->stream);
 
+    radio->error = false;
     radio->running = true;
     radio->thread = furi_thread_alloc_ex("OdRadio", OD_WORKER_STACK, od_radio_worker, radio);
     furi_thread_start(radio->thread);
+
+    /*
+     * Wait for the worker to reach the radio, so the caller can say "no radio"
+     * instead of showing a listening screen that never hears anything. A
+     * timeout is not a failure on its own: a slow calibration still decodes.
+     */
+    if(furi_semaphore_acquire(radio->ready, furi_ms_to_ticks(OD_READY_WAIT_MS)) ==
+       FuriStatusOk) {
+        return !radio->error;
+    }
+    return true;
 }
 
 void od_radio_stop(OdRadio* radio) {
@@ -335,6 +369,10 @@ void od_radio_stop(OdRadio* radio) {
 
 bool od_radio_is_running(OdRadio* radio) {
     return radio->running && radio->thread;
+}
+
+bool od_radio_failed(OdRadio* radio) {
+    return radio->error;
 }
 
 float od_radio_rssi(OdRadio* radio) {

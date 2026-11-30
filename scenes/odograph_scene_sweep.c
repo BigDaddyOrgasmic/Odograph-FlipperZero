@@ -87,7 +87,23 @@ void odograph_scene_sweep_on_enter(void* context) {
 
     if(!od_radio_is_running(app->radio)) {
         odograph_apply_settings(app);
-        od_radio_start(app->radio);
+        if(!od_radio_start(app->radio)) {
+            /* Nothing to listen with: say so on a widget rather than open a
+             * listening screen that can never hear anything. */
+            widget_reset(app->widget);
+            widget_add_string_element(
+                app->widget, 64, 20, AlignCenter, AlignTop, FontPrimary, "No radio");
+            widget_add_string_element(
+                app->widget,
+                64,
+                34,
+                AlignCenter,
+                AlignTop,
+                FontSecondary,
+                "Internal CC1101 missing");
+            view_dispatcher_switch_to_view(app->view_dispatcher, OdographViewText);
+            return;
+        }
         app->scan_started = furi_get_tick();
     }
 

@@ -61,9 +61,19 @@ void od_radio_free(OdRadio* radio);
 /** Retune. Safe while running - the change lands on the next worker pass. */
 void od_radio_configure(OdRadio* radio, uint8_t band_index, uint8_t profile, uint8_t min_hits);
 
-void od_radio_start(OdRadio* radio);
+/**
+ * Bring the radio up.
+ *
+ * @return false when it could not be brought up at all (no internal CC1101).
+ *         A false return means the worker has already exited and stop() is a
+ *         no-op.
+ */
+bool od_radio_start(OdRadio* radio);
 void od_radio_stop(OdRadio* radio);
 bool od_radio_is_running(OdRadio* radio);
+
+/** True after a start that could not reach a radio. */
+bool od_radio_failed(OdRadio* radio);
 
 /** Carrier strength in dBm, sampled by the worker. */
 float od_radio_rssi(OdRadio* radio);
