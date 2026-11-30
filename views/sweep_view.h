@@ -9,14 +9,14 @@
 #pragma once
 
 #include <gui/view.h>
-#include "../helpers/od_tpms.h"
+#include "../helpers/od_store_core.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/** Sensors the list can hold. Matches the store. */
-#define SWEEP_MAX_ROWS 24
+/** Sensors the list can hold. One table, one limit: the store's. */
+#define SWEEP_MAX_ROWS OD_MAX_SENSORS
 
 typedef struct {
     uint32_t id;
