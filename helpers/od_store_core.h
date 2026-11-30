@@ -133,6 +133,23 @@ bool od_store_core_get_confirmed(
 /** Copy out one sensor by its raw table index. */
 bool od_store_core_get(const OdStoreCore* core, uint8_t index, OdSensor* out);
 
+/** Called once per confirmed row. Must not touch the table itself. */
+typedef void (*OdStoreVisitor)(const OdSensor* sensor, void* context);
+
+/**
+ * Visit every confirmed row, in table order.
+ *
+ * The GUI republishes the table several times a second. Reading it one
+ * get_confirmed() call at a time made that O(n^2) locks and copies, and a
+ * snapshot into a local array costs 2.2 KB of a 4 KB stack; a visitor is one
+ * walk of the table and no copy at all.
+ */
+void od_store_core_each_confirmed(
+    const OdStoreCore* core,
+    uint8_t min_hits,
+    OdStoreVisitor visit,
+    void* context);
+
 /** Append a garage entry. @return false when the garage is full. */
 bool od_store_core_garage_add(OdStoreCore* core, const OdGarageEntry* entry);
 

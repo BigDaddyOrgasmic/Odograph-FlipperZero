@@ -195,6 +195,42 @@ static void test_track_history_is_bounded(void) {
         c.sensors[0].track[OD_TRACK_POINTS - 1]);
 }
 
+typedef struct {
+    uint32_t ids[OD_MAX_SENSORS];
+    uint8_t n;
+} VisitLog;
+
+static void visit_log(const OdSensor* s, void* context) {
+    VisitLog* log = context;
+    if(log->n < OD_MAX_SENSORS) log->ids[log->n++] = s->id;
+}
+
+static void test_each_confirmed_visits_only_confirmed(void) {
+    OdStoreCore c;
+    od_store_core_init(&c);
+
+    OdTpmsReading a = mk(OdProtoFord, 0x501);
+    OdTpmsReading b = mk(OdProtoFord, 0x502);
+    OdTpmsReading d = mk(OdProtoFord, 0x503);
+    od_store_core_add(&c, &a, -70, 433920000, 1000, 100, 2);
+    od_store_core_add(&c, &b, -70, 433920000, 1000, 100, 2);
+    od_store_core_add(&c, &b, -70, 433920000, 1100, 100, 2);
+    od_store_core_add(&c, &d, -70, 433920000, 1000, 100, 1);
+
+    VisitLog log;
+    memset(&log, 0, sizeof(log));
+
+    od_store_core_each_confirmed(&c, 2, visit_log, &log);
+    CHECK(log.n == 1, "visited %u, expected only the confirmed row", log.n);
+    CHECK(log.ids[0] == 0x502, "id %lx, expected 502", (unsigned long)log.ids[0]);
+
+    memset(&log, 0, sizeof(log));
+    od_store_core_each_confirmed(&c, 1, visit_log, &log);
+    CHECK(log.n == 3, "visited %u, expected 3", log.n);
+
+    od_store_core_each_confirmed(&c, 1, NULL, &log);
+}
+
 static void test_clear_keeps_garage(void) {
     OdStoreCore c;
     od_store_core_init(&c);
@@ -230,6 +266,7 @@ int main(void) {
         {"garage toggle", test_garage_toggle},
         {"garage full refuses", test_garage_full_refuses},
         {"confirmed list", test_confirmed_list},
+        {"each confirmed visits only confirmed", test_each_confirmed_visits_only_confirmed},
         {"track history is bounded", test_track_history_is_bounded},
         {"clear keeps the garage", test_clear_keeps_garage},
     };

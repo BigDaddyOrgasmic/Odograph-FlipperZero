@@ -28,8 +28,12 @@
 
 #define ODOGRAPH_VERSION "1.0"
 
-/** Screen refresh while the radio is live, in ms. */
+/** Screen refresh while the radio is live, in ms. The listening face animates,
+ * so it runs at this rate; the sensor list does not, and redraws slower. */
 #define ODOGRAPH_TICK_MS 120
+
+/** Screen refresh once confirmed sensors fill the list, in ms. */
+#define ODOGRAPH_LIST_TICK_MS 400
 
 /** How long the control legend stays up when a screen opens, in ms. */
 #define ODOGRAPH_HINT_MS 2800
@@ -96,6 +100,9 @@ typedef struct {
     uint32_t scan_started;
     uint32_t last_alert;
     uint32_t hint_until;
+
+    /** True while the sensor list is up, so the tick can be slowed down. */
+    bool list_face;
 } OdographApp;
 
 /** Push the current settings into the radio. */

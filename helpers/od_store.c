@@ -79,11 +79,14 @@ uint32_t od_store_packets(OdStore* store) {
     return n;
 }
 
-uint8_t od_store_confirmed_count(OdStore* store, uint8_t min_hits) {
+void od_store_each_confirmed(
+    OdStore* store,
+    uint8_t min_hits,
+    OdStoreVisitor visit,
+    void* context) {
     furi_mutex_acquire(store->mutex, FuriWaitForever);
-    uint8_t n = od_store_core_confirmed_count(&store->core, min_hits);
+    od_store_core_each_confirmed(&store->core, min_hits, visit, context);
     furi_mutex_release(store->mutex);
-    return n;
 }
 
 bool od_store_get_confirmed(OdStore* store, uint8_t index, uint8_t min_hits, OdSensor* out) {

@@ -20,6 +20,32 @@ static void odograph_scene_sweep_view_cb(void* context, SweepViewEvent event) {
     view_dispatcher_send_custom_event(app->view_dispatcher, OdCustomEventViewBase + event);
 }
 
+static void sweep_collect(const OdSensor* s, void* context) {
+    SweepUi* ui = context;
+    if(ui->count >= SWEEP_MAX_ROWS) return;
+
+    SweepRow* row = &ui->rows[ui->count++];
+    row->id = s->id;
+    row->id_bits = s->id_bits;
+    row->proto = (uint8_t)s->proto;
+    row->pressure_dkpa = s->pressure_dkpa;
+    row->pressure_valid = s->pressure_valid;
+    row->rssi = s->rssi;
+    row->known = s->known;
+    row->hits = s->hits;
+}
+
+/** The listening face animates and needs the fast tick; a list of sensors does
+ * not, so it drops to a rate that still feels live without repainting 8x a
+ * second for a screen that is not moving. */
+static void sweep_set_rate(OdographApp* app, bool list_face) {
+    if(app->list_face == list_face) return;
+    app->list_face = list_face;
+    furi_timer_start(
+        app->timer,
+        furi_ms_to_ticks(list_face ? ODOGRAPH_LIST_TICK_MS : ODOGRAPH_TICK_MS));
+}
+
 static void sweep_publish(OdographApp* app) {
     SweepUi ui;
     memset(&ui, 0, sizeof(ui));
@@ -39,23 +65,9 @@ static void sweep_publish(OdographApp* app) {
     ui.units = app->settings.units;
     ui.show_hint = furi_get_tick() < app->hint_until;
 
-    uint8_t min_hits = od_settings_min_hits(&app->settings);
-    uint8_t confirmed = od_store_confirmed_count(app->store, min_hits);
-    if(confirmed > SWEEP_MAX_ROWS) confirmed = SWEEP_MAX_ROWS;
-
-    for(uint8_t i = 0; i < confirmed; i++) {
-        OdSensor s;
-        if(!od_store_get_confirmed(app->store, i, min_hits, &s)) break;
-        SweepRow* row = &ui.rows[ui.count++];
-        row->id = s.id;
-        row->id_bits = s.id_bits;
-        row->proto = (uint8_t)s.proto;
-        row->pressure_dkpa = s.pressure_dkpa;
-        row->pressure_valid = s.pressure_valid;
-        row->rssi = s.rssi;
-        row->known = s.known;
-        row->hits = s.hits;
-    }
+    od_store_each_confirmed(
+        app->store, od_settings_min_hits(&app->settings), sweep_collect, &ui);
+    sweep_set_rate(app, ui.count > 0);
 
     /* The footer carries the same verdict the report screen shows, so the
      * headline number is never more than a glance away. */
@@ -80,6 +92,7 @@ void odograph_scene_sweep_on_enter(void* context) {
     }
 
     app->hint_until = furi_get_tick() + furi_ms_to_ticks(ODOGRAPH_HINT_MS);
+    app->list_face = false;
     furi_timer_start(app->timer, furi_ms_to_ticks(ODOGRAPH_TICK_MS));
 
     sweep_publish(app);

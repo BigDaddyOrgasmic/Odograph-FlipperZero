@@ -46,28 +46,34 @@ void odograph_save_settings(OdographApp* app) {
     od_settings_save(&app->settings);
 }
 
+typedef struct {
+    OdExposeSensor set[OD_MAX_SENSORS];
+    uint8_t count;
+    bool mine_only;
+} OdExposeBuild;
+
+static void odograph_expose_collect(const OdSensor* sensor, void* context) {
+    OdExposeBuild* build = context;
+    if(build->count >= OD_MAX_SENSORS) return;
+    if(build->mine_only && !sensor->known) return;
+
+    build->set[build->count].id_bits = sensor->id_bits;
+    build->set[build->count].decoded = (sensor->proto != OdProtoUnknown);
+    build->set[build->count].returned = (sensor->returns > 0);
+    build->count++;
+}
+
 void odograph_build_exposure(OdographApp* app, bool mine_only, OdExposure* out) {
     furi_assert(app);
     furi_assert(out);
 
-    OdExposeSensor set[OD_MAX_SENSORS];
-    uint8_t count = 0;
+    OdExposeBuild build;
+    build.count = 0;
+    build.mine_only = mine_only;
 
-    uint8_t min_hits = od_settings_min_hits(&app->settings);
-    uint8_t confirmed = od_store_confirmed_count(app->store, min_hits);
-
-    for(uint8_t i = 0; i < confirmed && count < OD_MAX_SENSORS; i++) {
-        OdSensor s;
-        if(!od_store_get_confirmed(app->store, i, min_hits, &s)) break;
-        if(mine_only && !s.known) continue;
-
-        set[count].id_bits = s.id_bits;
-        set[count].decoded = (s.proto != OdProtoUnknown);
-        set[count].returned = (s.returns > 0);
-        count++;
-    }
-
-    od_expose_compute(set, count, out);
+    od_store_each_confirmed(
+        app->store, od_settings_min_hits(&app->settings), odograph_expose_collect, &build);
+    od_expose_compute(build.set, build.count, out);
 }
 
 /* -------------------------------------------------------------- notify -- */

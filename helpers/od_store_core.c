@@ -146,6 +146,19 @@ bool od_store_core_get(const OdStoreCore* core, uint8_t index, OdSensor* out) {
     return ok;
 }
 
+void od_store_core_each_confirmed(
+    const OdStoreCore* core,
+    uint8_t min_hits,
+    OdStoreVisitor visit,
+    void* context) {
+    if(!visit) return;
+    if(min_hits == 0) min_hits = 1;
+    for(uint8_t i = 0; i < core->count; i++) {
+        if(core->sensors[i].hits < min_hits) continue;
+        visit(&core->sensors[i], context);
+    }
+}
+
 bool od_store_core_garage_add(OdStoreCore* core, const OdGarageEntry* entry) {
     if(core->garage_count >= OD_GARAGE_MAX) return false;
     core->garage[core->garage_count++] = *entry;

@@ -38,8 +38,13 @@ OdStoreResult od_store_add(
 /** Serials seen at all, confirmed or not. */
 uint8_t od_store_count(OdStore* store);
 
-/** Serials that have met the confirmation threshold. */
-uint8_t od_store_confirmed_count(OdStore* store, uint8_t min_hits);
+/** Visit every serial that has met the confirmation threshold, in table order.
+ * The callback runs under the table lock and must not call back into the store. */
+void od_store_each_confirmed(
+    OdStore* store,
+    uint8_t min_hits,
+    OdStoreVisitor visit,
+    void* context);
 
 /** Total packets that passed an integrity check this session. */
 uint32_t od_store_packets(OdStore* store);
