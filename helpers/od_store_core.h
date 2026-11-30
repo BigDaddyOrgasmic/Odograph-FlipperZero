@@ -97,9 +97,6 @@ typedef struct {
 /** Zero the table. The garage is part of it and is cleared too. */
 void od_store_core_init(OdStoreCore* core);
 
-/** Forget every sighting. The garage entries survive. */
-void od_store_core_clear(OdStoreCore* core);
-
 /** Index of a remembered serial, or -1. */
 int16_t od_store_core_garage_find(const OdStoreCore* core, uint32_t id, OdProto proto);
 

@@ -19,9 +19,6 @@ typedef struct OdStore OdStore;
 OdStore* od_store_alloc(void);
 void od_store_free(OdStore* store);
 
-/** Forget every sighting. The garage on the SD card is untouched. */
-void od_store_clear(OdStore* store);
-
 /**
  * Fold one decoded packet in.
  *

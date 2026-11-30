@@ -22,10 +22,6 @@ void od_demod_set_chip_us(OdDemod* d, uint16_t chip_us) {
     d->count = 0;
 }
 
-void od_demod_reset(OdDemod* d) {
-    d->count = 0;
-}
-
 void od_demod_reset_stats(OdDemod* d) {
     d->edges = 0;
     d->glitches = 0;

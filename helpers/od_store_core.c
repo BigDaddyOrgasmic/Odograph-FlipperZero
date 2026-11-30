@@ -6,12 +6,6 @@ void od_store_core_init(OdStoreCore* core) {
     memset(core, 0, sizeof(*core));
 }
 
-void od_store_core_clear(OdStoreCore* core) {
-    memset(core->sensors, 0, sizeof(core->sensors));
-    core->count = 0;
-    core->packets = 0;
-}
-
 int16_t od_store_core_garage_find(const OdStoreCore* core, uint32_t id, OdProto proto) {
     for(uint8_t i = 0; i < core->garage_count; i++) {
         if(core->garage[i].id == id && core->garage[i].proto == proto) return (int16_t)i;

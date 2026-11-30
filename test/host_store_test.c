@@ -231,25 +231,6 @@ static void test_each_confirmed_visits_only_confirmed(void) {
     od_store_core_each_confirmed(&c, 1, NULL, &log);
 }
 
-static void test_clear_keeps_garage(void) {
-    OdStoreCore c;
-    od_store_core_init(&c);
-
-    OdGarageEntry e;
-    memset(&e, 0, sizeof(e));
-    e.id = 0x777;
-    e.proto = OdProtoFord;
-    od_store_core_garage_add(&c, &e);
-
-    OdTpmsReading r = mk(OdProtoFord, 0x888);
-    od_store_core_add(&c, &r, -70, 433920000, 1000, 100, 1);
-    od_store_core_clear(&c);
-
-    CHECK(c.count == 0, "count %u after clear", c.count);
-    CHECK(c.packets == 0, "packets %lu after clear", (unsigned long)c.packets);
-    CHECK(c.garage_count == 1, "garage_count %u after clear", c.garage_count);
-}
-
 int main(void) {
     printf("Odograph sensor table - host tests\n\n");
 
@@ -268,7 +249,6 @@ int main(void) {
         {"confirmed list", test_confirmed_list},
         {"each confirmed visits only confirmed", test_each_confirmed_visits_only_confirmed},
         {"track history is bounded", test_track_history_is_bounded},
-        {"clear keeps the garage", test_clear_keeps_garage},
     };
 
     for(size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {

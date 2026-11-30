@@ -43,12 +43,6 @@ void od_store_free(OdStore* store) {
     free(store);
 }
 
-void od_store_clear(OdStore* store) {
-    furi_mutex_acquire(store->mutex, FuriWaitForever);
-    od_store_core_clear(&store->core);
-    furi_mutex_release(store->mutex);
-}
-
 OdStoreResult od_store_add(
     OdStore* store,
     const OdTpmsReading* reading,

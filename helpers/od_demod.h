@@ -56,9 +56,6 @@ void od_demod_init(OdDemod* d, uint16_t chip_us, OdTpmsFoundCb callback, void* c
 /** Retune to a different chip period. Drops whatever is half-captured. */
 void od_demod_set_chip_us(OdDemod* d, uint16_t chip_us);
 
-/** Drop the buffer without scanning it. Counters survive. */
-void od_demod_reset(OdDemod* d);
-
 /** Zero the diagnostic counters too. */
 void od_demod_reset_stats(OdDemod* d);
 
