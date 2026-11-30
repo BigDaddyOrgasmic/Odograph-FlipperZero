@@ -41,9 +41,58 @@ jobs:
       - name: Build Odograph
         run: ufbt
 
+      # The loader maps each alloc section into one contiguous heap block, so
+      # "it compiled" says nothing about whether it will start. The gate is a
+      # hard cap on .text, .rodata and the alloc total, and it re-checks that
+      # no sub-GHz protocol object code came in with the firmware registry.
+      - name: Footprint gate
+        run: >-
+          python3 test/check_fap_footprint.py dist/odograph.fap
+          --text 28000 --rodata 12000 --total 40000
+          --stack 4096 --protocol-code fail
+
       - name: Upload .fap
         uses: actions/upload-artifact@v4
         with:
           name: odograph-fap-${{ matrix.channel }}
           path: dist/*.fap
           if-no-files-found: error
+
+  # The two community firmwares that ship the same devices API. They are not
+  # interchangeable with OFW: an exported symbol can be present on one channel
+  # and absent on another, and only a real SDK catches that. Built from each
+  # vendor's own index, gated to the same budgets.
+  compat:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: momentum
+            index: https://up.momentum-fw.dev/firmware/directory.json
+          - channel: unleashed
+            index: https://up.unleashedflip.com/directory.json
+    name: cfw (${{ matrix.channel }})
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ufbt
+        run: python3 -m pip install --upgrade ufbt
+
+      - name: Sync SDK (${{ matrix.channel }})
+        run: ufbt update --index-url=${{ matrix.index }} --channel=release
+
+      - name: Build Odograph
+        run: ufbt
+
+      # Same numbers as the OFW legs: a fix that only fits one channel is not
+      # a fix. Budgets are ~40% above the measured 19.7 KB .text.
+      - name: Footprint gate
+        run: >-
+          python3 test/check_fap_footprint.py dist/odograph.fap
+          --text 28000 --rodata 12000 --total 40000
+          --stack 4096 --protocol-code fail
